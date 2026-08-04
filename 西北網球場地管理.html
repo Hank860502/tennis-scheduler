@@ -65,6 +65,7 @@
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-blue-400"></span>西北課程</div>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-purple-400"></span>其他教練</div>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-emerald-400"></span>一般民眾</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-orange-500"></span>匹克球</div>
                 </div>
             </div>
 
@@ -80,9 +81,6 @@
 
     <!-- 原生 JavaScript 邏輯區 -->
     <script>
-        // 預設 CSV 測試資料
-        const defaultCSV = `日期,時間,名稱,學生暱稱,學生ID,手機,付款方式,預約方式,備註,count`;
-
         // 常數設定
         const COURTS = [
             { id: '1', name: '1號場 (教練)', type: 'coach' },
@@ -131,6 +129,10 @@
         function getReservationStyle(record) {
             const type = record.originalCourtName || '';
             const user = record.user || '';
+            
+            if (record.isPickleball) {
+                return 'bg-orange-50 border border-orange-300 text-orange-800 hover:brightness-95'; 
+            }
             if (type.includes('西北課程') || user.toUpperCase() === 'NW' || user.includes('西北')) {
                 return 'bg-blue-100 border border-blue-300 text-blue-800 hover:brightness-95'; 
             }
@@ -147,7 +149,7 @@
             if (!str) return null;
             if (str.includes('公園網球場1號') || str.includes('公園一')) return 'park1';
             if (str.includes('公園網球場2號') || str.includes('公園二')) return 'park2';
-            if (str.includes('中央')) return 'central';
+            if (str.includes('中央')) return 'central'; // 解析中央球場
             const numMatch = str.match(/\d+/);
             if (numMatch) return numMatch[0]; 
             return null;
@@ -201,6 +203,8 @@
                             userName = userName.replace(/NorthWest 西北|Northwest 西北/g, 'NW');
                         }
                         
+                        const isPickleball = obj['名稱'].includes('匹克球');
+
                         if (courtId) {
                             globalRecords.push({
                                 uid: Math.random().toString(36).substr(2, 9), // 產生隨機 ID 綁定事件
@@ -211,7 +215,8 @@
                                 originalCourtName: obj['名稱'],
                                 user: userName,
                                 note: obj['備註'] || '',
-                                phone: obj['手機'] || ''
+                                phone: obj['手機'] || '',
+                                isPickleball: isPickleball
                             });
                         }
                     }
@@ -302,10 +307,17 @@
                             const span = Math.max(1, Math.ceil((endMins - startMins) / 30));
                             const heightPercent = maxSpan > 0 ? (span / maxSpan) * 100 : 100;
                             
+                            const pickleballBadge = r.isPickleball ? `<div class="bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-sm mb-1 font-bold inline-block leading-none shadow-sm pointer-events-none">匹克球</div>` : '';
+
+                            const noteHtml = r.note === 'BLOCKOUT' ? 
+                                '<div class="text-[10px] font-bold tracking-widest text-center opacity-70 mt-1 pointer-events-none">內部保留</div>' : 
+                                (r.note ? `<div class="text-[10px] text-gray-500 truncate mt-1 bg-white/50 px-1 rounded pointer-events-none">${r.note}</div>` : '');
+
                             html += `
                                 <div data-uid="${r.uid}" class="booking-card flex-1 rounded-md p-1.5 flex flex-col justify-center items-center text-center overflow-hidden cursor-pointer shadow-sm transition-all ${getReservationStyle(r)}" style="height: ${heightPercent}%; min-height: 40px;" title="點擊查看詳細資訊">
+                                    ${pickleballBadge}
                                     <div class="font-bold text-[13px] truncate w-full pointer-events-none">${r.user}</div>
-                                    ${r.note}
+                                    ${noteHtml}
                                 </div>`;
                         });
                         html += `</div></td>`;
@@ -431,7 +443,17 @@
         // --- 初始化執行 ---
         window.onload = () => {
             generateDates();
-            parseCSVData(defaultCSV);
+            
+            // 預設資料中加入中央球場的匹克球測試資料
+            const initialCSV = `日期,時間,名稱,學生暱稱,學生ID,手機,付款方式,預約方式,備註,count
+2026年6月17日,06:30 - 07:00,網球10號場（教練）,賴柏諭,zka17,+886922754123,Apple Pay,時段,,d01a1779
+2026年6月17日,09:00 - 10:00,匹克球-中央球場,Hank,hank123,+886900000001,信用卡,時段,匹克球體驗,
+2026年6月17日,09:00 - 10:00,匹克球-中央球場,Alice,alice456,+886900000002,信用卡,時段,自備球拍,
+2026年6月17日,09:00 - 10:00,匹克球-中央球場,Bob,bob789,+886900000003,現金,時段,,
+2026年6月17日,09:00 - 10:00,匹克球-中央球場,Charlie,char012,+886900000004,LinePay,時段,,
+2026年6月17日,09:00 - 09:30,網球3號場（教練）,NorthWest 西北,northwest,+886587317305,贈送,時段,NW Training C3-C,,`;
+
+            parseCSVData(initialCSV);
             renderControls();
             renderGrid();
         };
