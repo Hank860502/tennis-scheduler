@@ -123,7 +123,8 @@
             { id: '10',      name: '10號場',  sub: '彈性',      type: 'flex' },
             { id: 'central', name: '中央球場', sub: '網球／匹克球', type: 'public' },
             { id: 'park1',   name: '公園1號', sub: '民眾',      type: 'park' },
-            { id: 'park2',   name: '公園2號', sub: '馬路側',    type: 'park' }
+            // 公園 2 號是教練場：一筆 = 半面，教練約兩個半面當一整面用是正常的（產品名稱沒寫「教練」，所以在這裡標）
+            { id: 'park2',   name: '公園2號', sub: '教練（馬路側）', type: 'park', audience: 'coach' }
         ];
 
         // 彈性場的「民眾時段」（Trainge「網球X號場（一般民眾・彈性）」營業時段，2026-12-02 第三版）
@@ -173,6 +174,8 @@
 
         // 備註含這些字的預約，視為內部保留／擋場
         const BLOCK_KEYWORDS = /BLOCKOUT|擋場|預框|保留/i;
+        // 用這些帳號「發送→贈送」出去的預約一律視為擋場（Hank｜NorthWest = poy14）
+        const BLOCK_ACCOUNT_IDS = ['poy14'];
 
         // =====================================================================
 
@@ -244,17 +247,20 @@
         }
 
         // 這筆預約是用哪一種產品約的（決定容量與是否和民眾時段衝突）
-        // coach：教練／西北課程產品；public：一般民眾、中央、公園；pickleball：匹克球
-        function productAudience(courtName, note) {
+        // coach：教練／西北課程產品，以及 COURTS 裡標 audience: 'coach' 的場（公園 2 號）；
+        // public：一般民眾、中央、公園 1 號；pickleball：匹克球
+        function productAudience(courtName, note, courtId) {
             if (courtName.includes('匹克球') || note.includes('匹克球')) return 'pickleball';
             if (courtName.includes('教練') || courtName.includes('西北課程')) return 'coach';
+            const court = COURTS.find(c => c.id === courtId);
+            if (court && court.audience) return court.audience;
             return 'public';
         }
 
         // 卡片顏色分類
         function bookingKind(row) {
             if (row.audience === 'pickleball') return 'pickleball';
-            if (BLOCK_KEYWORDS.test(row.note)) return 'block';
+            if (BLOCK_KEYWORDS.test(row.note) || BLOCK_ACCOUNT_IDS.includes(row.userId)) return 'block';
             if (row.courtName.includes('西北課程') || row.user.toUpperCase() === 'NW' || row.user.includes('西北')) return 'nw';
             if (row.audience === 'coach') return 'coach';
             return 'public';
@@ -340,7 +346,7 @@
                     end: timeToMinutes(end),
                     courtId,
                     courtName: obj['名稱'],
-                    audience: productAudience(obj['名稱'], obj['備註'] || ''),
+                    audience: productAudience(obj['名稱'], obj['備註'] || '', courtId),
                     user,
                     userId: obj['學生ID'] || '',
                     note: obj['備註'] || '',
@@ -368,19 +374,27 @@
                 for (let m = r.start; m < r.end; m += 30) {
                     const key = `${r.date}|${r.courtId}|${m}`;
                     (slotMap[key] = slotMap[key] || []).push(r);
-
-                    const mode = flexModeAt(r.courtId, r.date, m);
-                    if (mode === 'closed' || !mode || r.kind === 'block' || r.audience === 'pickleball') continue;
-                    if (r.audience !== mode) {
-                        addIssue(r, 'mismatch', mode === 'public'
-                            ? '教練產品約在民眾時段'
-                            : '民眾產品約在教練時段', m);
-                    }
                 }
             });
 
-            Object.entries(slotMap).forEach(([key, rows]) => {
+            // 時段不符：同一面場同時段已經有擋場（例如「教練已約擋場」擋住民眾產品），就算處理好了，不再提示
+            globalRows.forEach(r => {
+                if (r.kind === 'block' || r.audience === 'pickleball') return;
+                for (let m = r.start; m < r.end; m += 30) {
+                    const mode = flexModeAt(r.courtId, r.date, m);
+                    if (!mode || mode === 'closed' || r.audience === mode) continue;
+                    const blocked = (slotMap[`${r.date}|${r.courtId}|${m}`] || []).some(x => x.kind === 'block');
+                    if (blocked) continue;
+                    addIssue(r, 'mismatch', mode === 'public'
+                        ? '教練產品約在民眾時段'
+                        : '民眾產品約在教練時段', m);
+                }
+            });
+
+            Object.entries(slotMap).forEach(([key, allRows]) => {
                 const m = +key.split('|')[2];
+                // 擋場／內部保留不是真的有人來打球，不算衝突
+                const rows = allRows.filter(r => r.kind !== 'block');
                 const pub = rows.filter(r => r.audience === 'public');
                 const coach = rows.filter(r => r.audience === 'coach');
                 const pickle = rows.filter(r => r.audience === 'pickleball');
