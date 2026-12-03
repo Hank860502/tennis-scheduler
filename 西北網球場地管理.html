@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>西北國際網球場地調度儀表板</title>
     <link rel="icon" type="image/x-icon" href="https://northwest-sports.com/assets/sm-logo2-8e0494da68fe896adb688b0ca1a9217875b9e205a0bb73b01af606096d3bcf0f.png">
-    
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
+
     <!-- FontAwesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
         body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; }
-        
+
         .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
@@ -23,6 +23,18 @@
         .bg-brand { background-color: #168cf5; }
         .text-brand { color: #168cf5; }
         .border-brand { border-color: #168cf5; }
+
+        /* 彈性場：依時段顯示這段時間是給民眾還是教練 */
+        .flex-public { background-color: #ecfdf5; }        /* emerald-50 */
+        .flex-coach  { background-color: #eff6ff; }        /* blue-50 */
+        .flex-public:hover { background-color: #d1fae5; }
+        .flex-coach:hover  { background-color: #dbeafe; }
+        .flex-closed { background: repeating-linear-gradient(135deg, #f3f4f6 0 6px, #e5e7eb 6px 12px); }
+        .flex-closed-edge { box-shadow: inset 3px 0 0 0 #9ca3af; }
+        .flex-public-edge { box-shadow: inset 3px 0 0 0 #34d399; }
+        .flex-coach-edge  { box-shadow: inset 3px 0 0 0 #60a5fa; }
+
+        .drop-active { outline: 3px dashed #168cf5; outline-offset: -6px; }
     </style>
 </head>
 <body>
@@ -32,11 +44,12 @@
                 <img src="https://northwest-sports.com/assets/logo-463d63dd60adb1ff2bed1cf4337d26db65b22e6c6f8708817adb0c1deb419fcd.png" alt="Logo" class="h-12 w-auto">
                 <div>
                     <h1 class="text-2xl font-bold text-gray-900">西北網球中心 預約儀表板</h1>
-                    <p class="text-sm text-gray-500 font-medium">場地調度與每日配置</p>
+                    <p class="text-sm text-gray-500 font-medium">場地調度與每日配置｜3、10 號為彈性場（民眾／教練依時段切換）</p>
                 </div>
             </div>
-            
+
             <div class="flex items-center gap-3">
+                <span id="file-name" class="text-xs text-gray-500 max-w-[260px] truncate"></span>
                 <input type="file" id="csv-upload" accept=".csv" class="hidden" />
                 <button onclick="document.getElementById('csv-upload').click()" class="flex items-center gap-2 bg-brand hover:opacity-90 text-white px-5 py-2.5 rounded-lg shadow-sm transition-all text-sm font-bold">
                     <i class="fas fa-upload"></i> 上傳資料 (CSV)
@@ -45,25 +58,41 @@
         </div>
 
         <div class="max-w-[98vw] mx-auto">
-            <div class="flex flex-col md:flex-row gap-6 mb-4 bg-white p-3 rounded-xl shadow-sm border border-gray-200">
-                <div class="inline-flex items-center">
-                    <label for="date-select" class="font-bold text-gray-700 flex items-center gap-2 pl-2 pr-3">
+            <!-- 最優先通知：匹克球已售出 → 網球中央球場要設休假（跨日期，不受日期選單影響） -->
+            <div id="priority-container" class="mb-4"></div>
+
+            <div class="flex flex-col xl:flex-row gap-4 xl:gap-6 mb-4 bg-white p-3 rounded-xl shadow-sm border border-gray-200">
+                <div class="inline-flex items-center gap-2">
+                    <label for="date-select" class="font-bold text-gray-700 flex items-center gap-2 pl-2 pr-1">
                         <i class="far fa-calendar-alt text-indigo-600 text-lg"></i> 選擇日期：
                     </label>
+                    <button id="prev-day" class="px-2.5 py-2 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100" title="前一天"><i class="fas fa-chevron-left pointer-events-none"></i></button>
                     <select id="date-select" class="bg-gray-50 border border-gray-300 text-gray-900 text-base rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2 cursor-pointer font-bold outline-none shadow-inner min-w-[200px]">
                     </select>
+                    <button id="next-day" class="px-2.5 py-2 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100" title="後一天"><i class="fas fa-chevron-right pointer-events-none"></i></button>
                 </div>
 
-                <div class="hidden md:block w-px bg-gray-200"></div>
+                <div class="hidden xl:block w-px bg-gray-200"></div>
 
-                <div class="flex items-center gap-4 text-xs font-medium text-gray-600">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-gray-600">
                     <span class="font-bold text-gray-800">預約身分：</span>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-orange-400"></span>匹克球</div>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-blue-400"></span>西北課程</div>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-purple-400"></span>其他教練</div>
                     <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-emerald-400"></span>一般民眾</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-gray-400"></span>內部保留／擋場</div>
+                    <span class="font-bold text-gray-800 ml-2">彈性場時段：</span>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm flex-public flex-public-edge border border-emerald-200"></span>民眾時段</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm flex-coach flex-coach-edge border border-blue-200"></span>教練時段</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm flex-closed border border-gray-300"></span>民眾產品休假</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-white ring-2 ring-red-500"></span>衝突</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-white ring-2 ring-amber-400"></span>時段不符</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm bg-white outline-dashed outline-2 outline-indigo-500"></span>可合併半場</div>
                 </div>
             </div>
+
+            <!-- 當日摘要（衝突、彈性場使用狀況） -->
+            <div id="summary-container" class="mb-4"></div>
 
             <!-- 資料網格容器 -->
             <div id="grid-container" class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
@@ -76,223 +105,571 @@
     <div id="modal-container"></div>
 
     <script>
+        // =====================================================================
+        // 設定區：場地或彈性時段有異動時，只需要改這一段
+        // =====================================================================
 
+        // type：coach = 教練場、nw = 西北課程、public = 民眾場、flex = 彈性場（民眾／教練依時段）、park = 公園
         const COURTS = [
-            { id: '1', name: '1號場 (教練)', type: 'coach' },
-            { id: '2', name: '2號場 (教練)', type: 'coach' },
-            { id: '3', name: '3號場 (教練)', type: 'coach' },
-            { id: '4', name: '4號場 (教練)', type: 'coach-blue' }, 
-            { id: '5', name: '5號場', type: 'public' },
-            { id: '6', name: '6號場', type: 'public' },
-            { id: '7', name: '7號場', type: 'public' },
-            { id: '8', name: '8號場', type: 'public' },
-            { id: '9', name: '9號場', type: 'public' },
-            { id: '10', name: '10號場 (教練)', type: 'coach' },
-            { id: 'central', name: '中央球場', type: 'public' },
-            { id: 'park1', name: '公園1號', type: 'park' }, 
-            { id: 'park2', name: '公園2號', type: 'park' }      
+            { id: '1',       name: '1號場',   sub: '教練',      type: 'coach' },
+            { id: '2',       name: '2號場',   sub: '教練',      type: 'coach' },
+            { id: '3',       name: '3號場',   sub: '彈性',      type: 'flex' },
+            { id: '4',       name: '4號場',   sub: '教練',      type: 'coach' },
+            { id: '5',       name: '5號場',   sub: '西北課程',  type: 'nw' },
+            { id: '6',       name: '6號場',   sub: '民眾',      type: 'public' },
+            { id: '7',       name: '7號場',   sub: '民眾',      type: 'public' },
+            { id: '8',       name: '8號場',   sub: '民眾',      type: 'public' },
+            { id: '9',       name: '9號場',   sub: '民眾',      type: 'public' },
+            { id: '10',      name: '10號場',  sub: '彈性',      type: 'flex' },
+            { id: 'central', name: '中央球場', sub: '網球／匹克球', type: 'public' },
+            { id: 'park1',   name: '公園1號', sub: '民眾',      type: 'park' },
+            { id: 'park2',   name: '公園2號', sub: '馬路側',    type: 'park' }
         ];
 
-        const HALF_HOURS = Array.from({ length: 32 }, (_, i) => {
-            const totalMinutes = 6 * 60 + i * 30;
-            const hour = Math.floor(totalMinutes / 60).toString().padStart(2, '0');
-            const minute = (totalMinutes % 60).toString().padStart(2, '0');
-            return `${hour}:${minute}`;
-        });
+        // 彈性場的「民眾時段」（Trainge「網球X號場（一般民眾・彈性）」營業時段，2026-12-02 第三版）
+        // 沒列在這裡的時間 = 教練時段（「網球X號場（教練）」）。
+        // 星期：0=日、1=一 … 6=六；[開始小時, 結束小時)，例如 [6, 17] = 06:00–17:00
+        const FLEX_PUBLIC_WINDOWS = {
+            '10': {
+                1: [[6, 17], [21, 22]],
+                2: [[6, 17], [21, 22]],
+                3: [[6, 17]],
+                4: [[6, 17], [21, 22]],
+                5: [[6, 17], [21, 22]],
+                6: [[6, 7], [11, 22]],
+                0: [[6, 22]]
+            },
+            '3': {
+                1: [[21, 22]],
+                2: [[21, 22]],
+                3: [],
+                4: [],
+                5: [],
+                6: [[6, 7], [11, 22]],
+                0: [[6, 8], [11, 18], [19, 22]]
+            }
+        };
+        // 彈性時段從哪一天開始生效（之前的日期，3、10 號整天視為教練場）
+        const FLEX_EFFECTIVE_FROM = new Date(2026, 11, 2); // 2026-12-02（月份從 0 起算）
 
-        let globalRecords = [];
-        let globalDates = [];
+        // 彈性場民眾產品的「休假時段」（Trainge 有設、CSV 看不到的）：這段時間民眾約不到，
+        // 教練預約落在這裡不算時段不符。用「發送→贈送」擋的不用列，CSV 會直接出現那筆預約。
+        const FLEX_PUBLIC_CLOSED = [
+            { courts: ['3', '10'], from: '2026-12-05 06:00', to: '2026-12-06 16:00', label: '澤圖盃' },
+            // 冬訓 12/14–12/25 平日 09–11、14–16，只擋 10 號民眾（產品內特定館休時段）
+            ...['12-14', '12-15', '12-16', '12-17', '12-18', '12-21', '12-22', '12-23', '12-24', '12-25'].flatMap(d => [
+                { courts: ['10'], from: `2026-${d} 09:00`, to: `2026-${d} 11:00`, label: '冬訓' },
+                { courts: ['10'], from: `2026-${d} 14:00`, to: `2026-${d} 16:00`, label: '冬訓' }
+            ])
+        ];
+
+        // 每個 30 分鐘時段，一面場最多可同時幾筆預約
+        // 教練／西北課程產品可兩位教練各用半場；民眾產品是整面包場
+        const CAPACITY = { coach: 2, public: 1 };
+
+        // 可合併半場：教練產品一筆 = 半面。同一時段兩面場各只用半場，就建議把一筆併過去、空出一整面。
+        // 順序 = 優先保留的球場（1、2 號先滿，再 4、3、10；彈性場空出來可以開給民眾）
+        const MERGE_COURT_PRIORITY = ['1', '2', '4', '3', '10'];
+
+        // 備註含這些字的預約，視為內部保留／擋場
+        const BLOCK_KEYWORDS = /BLOCKOUT|擋場|預框|保留/i;
+
+        // =====================================================================
+
+        const HALF_HOURS = Array.from({ length: 32 }, (_, i) => minutesToTime(6 * 60 + i * 30));
+        const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+        let globalRows = [];       // CSV 原始列（每列一筆 30／60 分鐘預約）
+        let globalBlocks = [];     // 合併後的預約卡片（同一人、同場、連續時段合成一張）
+        let globalDates = [];      // 選單用的日期（Date 物件的 key）
         let globalSelectedDate = '';
 
-        function getCourtStyles(type, isHeader = false) {
-            switch (type) {
-                case 'coach': return isHeader ? 'bg-[#002050] text-white' : 'bg-blue-50 hover:bg-blue-100/50 transition';
-                case 'coach-blue': return isHeader ? 'bg-blue-600 text-white' : 'bg-blue-50 hover:bg-blue-100/50 transition';
-                case 'public': return isHeader ? 'bg-green-500 text-white' : 'bg-green-50 hover:bg-green-100/50 transition';
-                case 'park': return isHeader ? 'bg-amber-700 text-white' : 'bg-amber-50 hover:bg-amber-100/50 transition';
-                default: return isHeader ? 'bg-gray-700 text-white' : 'bg-gray-50';
-            }
+        // ---------- 小工具 ----------
+        function escapeHtml(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function timeToMinutes(t) {
+            const [h, m] = String(t).split(':');
+            return parseInt(h, 10) * 60 + (parseInt(m, 10) || 0);
+        }
+        function minutesToTime(mins) {
+            return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+        }
+        // 「2026年12月2日」→ Date
+        function parseZhDate(str) {
+            const m = String(str).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+            return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+        }
+        function dateKey(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function dateLabel(key) {
+            const d = new Date(key + 'T00:00:00');
+            return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WEEKDAYS[d.getDay()]}）`;
         }
 
-        function getReservationStyle(record) {
-            const type = record.originalCourtName || '';
-            const user = record.user || '';
-            // 匹克球專屬樣式
-            if (record.isPickleball) {
-                return 'bg-orange-50 border border-orange-300 text-orange-800 hover:brightness-95 shadow-sm'; 
+        // ---------- CSV ----------
+        // 支援引號內含逗號／換行，自動去除 BOM
+        function parseCSV(text) {
+            text = text.replace(/^﻿/, '');
+            const rows = [];
+            let row = [], field = '', inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (inQuotes) {
+                    if (c === '"') {
+                        if (text[i + 1] === '"') { field += '"'; i++; }
+                        else inQuotes = false;
+                    } else field += c;
+                } else if (c === '"') inQuotes = true;
+                else if (c === ',') { row.push(field); field = ''; }
+                else if (c === '\n' || c === '\r') {
+                    if (c === '\r' && text[i + 1] === '\n') i++;
+                    row.push(field); rows.push(row); row = []; field = '';
+                } else field += c;
             }
-            if (type.includes('西北課程') || user.toUpperCase() === 'NW' || user.includes('西北')) {
-                return 'bg-blue-100 border border-blue-300 text-blue-800 hover:brightness-95'; 
-            }
-            if (type.includes('教練')) {
-                return 'bg-purple-100 border border-purple-300 text-purple-800 hover:brightness-95'; 
-            }
-            if (type.includes('一般民眾') || type.includes('一般') || type.includes('民眾')) {
-                return 'bg-emerald-100 border border-emerald-300 text-emerald-800 hover:brightness-95'; 
-            }
-            return 'bg-gray-100 border border-gray-300 text-gray-800 hover:brightness-95'; 
+            if (field !== '' || row.length) { row.push(field); rows.push(row); }
+            return rows.filter(r => r.some(v => v.trim() !== ''));
         }
 
+        // ---------- 場地與身分判斷 ----------
         function parseCourtToId(str) {
             if (!str) return null;
-            if (str.includes('公園網球場1號') || str.includes('公園一') || str.includes('公園1')) return 'park1';
-            if (str.includes('公園網球場2號') || str.includes('公園二') || str.includes('公園2')) return 'park2';
+            if (/公園.*(1號|一)/.test(str)) return 'park1';
+            if (/公園.*(2號|二)/.test(str)) return 'park2';
             if (str.includes('中央')) return 'central';
-            const numMatch = str.match(/\d+/);
-            if (numMatch) return numMatch[0]; 
+            const numMatch = str.match(/(\d+)\s*號/) || str.match(/\d+/);
+            if (numMatch) return numMatch[1] || numMatch[0];
             return null;
         }
 
-        function timeToMinutes(timeStr) {
-            const parts = timeStr.split(':');
-            return parseInt(parts[0]) * 60 + (parseInt(parts[1]) || 0);
+        // 這筆預約是用哪一種產品約的（決定容量與是否和民眾時段衝突）
+        // coach：教練／西北課程產品；public：一般民眾、中央、公園；pickleball：匹克球
+        function productAudience(courtName, note) {
+            if (courtName.includes('匹克球') || note.includes('匹克球')) return 'pickleball';
+            if (courtName.includes('教練') || courtName.includes('西北課程')) return 'coach';
+            return 'public';
         }
 
-        function generateDates() {
-            const dates = [];
-            const today = new Date(); 
-            const daysArr = ['日', '一', '二', '三', '四', '五', '六'];
-            for (let i = 0; i < 7; i++) {
-                const d = new Date(today);
-                d.setDate(today.getDate() + i);
-                dates.push({ dateStr: `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, dayOfWeek: daysArr[d.getDay()] });
+        // 卡片顏色分類
+        function bookingKind(row) {
+            if (row.audience === 'pickleball') return 'pickleball';
+            if (BLOCK_KEYWORDS.test(row.note)) return 'block';
+            if (row.courtName.includes('西北課程') || row.user.toUpperCase() === 'NW' || row.user.includes('西北')) return 'nw';
+            if (row.audience === 'coach') return 'coach';
+            return 'public';
+        }
+
+        function getReservationStyle(kind) {
+            switch (kind) {
+                case 'pickleball': return 'bg-orange-50 border border-orange-300 text-orange-800';
+                case 'nw':         return 'bg-blue-100 border border-blue-300 text-blue-800';
+                case 'coach':      return 'bg-purple-100 border border-purple-300 text-purple-800';
+                case 'public':     return 'bg-emerald-100 border border-emerald-300 text-emerald-800';
+                case 'block':      return 'bg-gray-200 border border-gray-400 text-gray-700';
+                default:           return 'bg-gray-100 border border-gray-300 text-gray-800';
             }
-            globalDates = dates;
-            if (dates.length > 0) globalSelectedDate = dates[0].dateStr;
         }
 
-        function parseCSVData(csvText) {
-            try {
-                const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== '');
-                const headers = lines[0].split(',').map(h => h.trim());
-                globalRecords = [];
-                
-                for (let i = 1; i < lines.length; i++) {
-                    const values = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
-                    const obj = {};
-                    headers.forEach((header, index) => {
-                        let val = values[index] || '';
-                        obj[header] = val.replace(/^"|"$/g, '').trim();
-                    });
+        function getCourtHeaderStyle(type) {
+            switch (type) {
+                case 'coach':  return 'bg-[#002050] text-white';
+                case 'nw':     return 'bg-blue-600 text-white';
+                case 'public': return 'bg-green-500 text-white';
+                case 'flex':   return 'bg-gradient-to-r from-[#002050] to-green-500 text-white';
+                case 'park':   return 'bg-amber-700 text-white';
+                default:       return 'bg-gray-700 text-white';
+            }
+        }
+        function getCourtCellStyle(type) {
+            switch (type) {
+                case 'coach':
+                case 'nw':     return 'bg-blue-50 hover:bg-blue-100/50';
+                case 'public': return 'bg-green-50 hover:bg-green-100/50';
+                case 'park':   return 'bg-amber-50 hover:bg-amber-100/50';
+                default:       return 'bg-gray-50';
+            }
+        }
 
-                    if (obj['日期'] && obj['時間'] && obj['名稱']) {
-                        const times = obj['時間'].split('-');
-                        const start = times[0].trim();
-                        const end = times[1] ? times[1].trim() : start;
-                        const courtId = parseCourtToId(obj['名稱']);
-                        
-                        let userName = obj['學生暱稱'] || '';
-                        if (userName.includes('NorthWest 西北') || userName.includes('Northwest 西北')) {
-                            userName = userName.replace(/NorthWest 西北|Northwest 西北/g, 'NW');
-                        }
-                        
-                        // 判斷是否為匹克球
-                        const isPickleball = obj['名稱'].includes('匹克球') || (obj['備註'] && obj['備註'].includes('匹克球'));
+        // 彈性場某日某時段該給誰用：'public' | 'coach' | 'closed'（民眾時段但民眾產品休假）| null（非彈性場）
+        function flexModeAt(courtId, dateKeyStr, minutes) {
+            const windows = FLEX_PUBLIC_WINDOWS[courtId];
+            if (!windows) return null;
+            const d = new Date(dateKeyStr + 'T00:00:00');
+            if (d < FLEX_EFFECTIVE_FROM) return 'coach';
+            const list = windows[d.getDay()] || [];
+            if (!list.some(([s, e]) => minutes >= s * 60 && minutes < e * 60)) return 'coach';
+            return flexClosedLabel(courtId, dateKeyStr, minutes) ? 'closed' : 'public';
+        }
+        function flexClosedLabel(courtId, dateKeyStr, minutes) {
+            const t = `${dateKeyStr} ${minutesToTime(minutes)}`;
+            const hit = FLEX_PUBLIC_CLOSED.find(c => c.courts.includes(courtId) && t >= c.from && t < c.to);
+            return hit ? hit.label : null;
+        }
 
-                        if (courtId) {
-                            globalRecords.push({
-                                uid: Math.random().toString(36).substr(2, 9), 
-                                date: obj['日期'],
-                                startTime: start,
-                                endTime: end,
-                                courtId: courtId,
-                                originalCourtName: obj['名稱'],
-                                user: userName,
-                                note: obj['備註'] || '',
-                                phone: obj['手機'] || '',
-                                isPickleball: isPickleball
-                            });
-                        }
+        // ---------- 讀入資料 ----------
+        function loadCSVText(csvText) {
+            const table = parseCSV(csvText);
+            if (table.length < 2) { alert('CSV 沒有資料'); return; }
+            const headers = table[0].map(h => h.trim());
+            const missing = ['日期', '時間', '名稱'].filter(h => !headers.includes(h));
+            if (missing.length) { alert('CSV 缺少欄位：' + missing.join('、')); return; }
+
+            globalRows = [];
+            const skipped = [];
+            for (let i = 1; i < table.length; i++) {
+                const obj = {};
+                headers.forEach((h, idx) => obj[h] = (table[i][idx] || '').trim());
+                if (!obj['日期'] || !obj['時間'] || !obj['名稱']) continue;
+
+                const d = parseZhDate(obj['日期']);
+                const [start, endRaw] = obj['時間'].split('-').map(s => s.trim());
+                const courtId = parseCourtToId(obj['名稱']);
+                if (!d || !start || !courtId || !COURTS.some(c => c.id === courtId)) { skipped.push(obj['名稱']); continue; }
+                const end = endRaw || minutesToTime(timeToMinutes(start) + 30);
+
+                let user = obj['學生暱稱'] || '';
+                user = user.replace(/North[Ww]est 西北/g, 'NW');
+
+                const row = {
+                    id: obj['count'] || `r${i}`,
+                    date: dateKey(d),
+                    startTime: start,
+                    endTime: end,
+                    start: timeToMinutes(start),
+                    end: timeToMinutes(end),
+                    courtId,
+                    courtName: obj['名稱'],
+                    audience: productAudience(obj['名稱'], obj['備註'] || ''),
+                    user,
+                    userId: obj['學生ID'] || '',
+                    note: obj['備註'] || '',
+                    phone: obj['手機'] || '',
+                    payment: obj['付款方式'] || '',
+                    method: obj['預約方式'] || '',
+                    issueMins: {}
+                };
+                row.kind = bookingKind(row);
+                globalRows.push(row);
+            }
+            if (skipped.length) console.warn('無法對應到球場、已略過：', [...new Set(skipped)]);
+
+            detectIssues();
+            buildBlocks();
+            buildDateList();
+        }
+
+        // ---------- 衝突檢查 ----------
+        // 1. 彈性場：教練產品約到民眾時段、或民眾產品約到教練時段 → 時段不符（黃）
+        // 2. 同一面場同一時段：民眾＋教練同時存在、民眾超過 1 筆、教練超過 2 筆、匹克球與網球同時 → 衝突（紅）
+        function detectIssues() {
+            const slotMap = {}; // date|court|minute → rows
+            globalRows.forEach(r => {
+                for (let m = r.start; m < r.end; m += 30) {
+                    const key = `${r.date}|${r.courtId}|${m}`;
+                    (slotMap[key] = slotMap[key] || []).push(r);
+
+                    const mode = flexModeAt(r.courtId, r.date, m);
+                    if (mode === 'closed' || !mode || r.kind === 'block' || r.audience === 'pickleball') continue;
+                    if (r.audience !== mode) {
+                        addIssue(r, 'mismatch', mode === 'public'
+                            ? '教練產品約在民眾時段'
+                            : '民眾產品約在教練時段', m);
                     }
                 }
-            } catch (e) {
-                console.error("CSV Parsing Error", e);
-                alert("解析 CSV 時發生錯誤");
+            });
+
+            Object.entries(slotMap).forEach(([key, rows]) => {
+                const m = +key.split('|')[2];
+                const pub = rows.filter(r => r.audience === 'public');
+                const coach = rows.filter(r => r.audience === 'coach');
+                const pickle = rows.filter(r => r.audience === 'pickleball');
+                let msg = null;
+                if (pub.length && coach.length) msg = '民眾與教練同時預約同一面場';
+                else if (pub.length > CAPACITY.public) msg = '民眾產品重複預約';
+                else if (coach.length > CAPACITY.coach) msg = `教練預約超過 ${CAPACITY.coach} 筆（半場不夠分）`;
+                else if (pickle.length && (pub.length || coach.length)) msg = '匹克球與網球同時使用中央球場';
+                if (msg) rows.forEach(r => addIssue(r, 'conflict', msg, m));
+            });
+
+            // 可合併半場：同一時段，教練場各只用半場的有兩面以上 → 優先序最後的那筆，建議併到優先序最前面那面
+            const slotKeys = new Set(Object.keys(slotMap).map(k => { const [d, , m] = k.split('|'); return d + '|' + m; }));
+            slotKeys.forEach(dm => {
+                const [d, m] = dm.split('|');
+                const half = [];
+                MERGE_COURT_PRIORITY.forEach(cid => {
+                    const rows = slotMap[`${d}|${cid}|${m}`] || [];
+                    if (rows.length === 1 && rows[0].audience === 'coach' && rows[0].kind !== 'block') half.push({ cid, row: rows[0] });
+                });
+                while (half.length >= 2) {
+                    const target = half.shift();
+                    const mover = half.pop();
+                    addIssue(mover.row, 'merge', `可併到 ${target.cid}號（${target.row.user} 那面還有半場）`, +m);
+                }
+            });
+        }
+        const ISSUE_RANK = { conflict: 0, mismatch: 1, merge: 2 };
+        // 同一種問題記下發生的分鐘，最後合併成「HH:MM–HH:MM」區間
+        function addIssue(row, level, msg, minute) {
+            const k = level + '|' + msg;
+            (row.issueMins[k] = row.issueMins[k] || { level, msg, mins: new Set() }).mins.add(minute);
+        }
+        function issuesFromMins(issueMins) {
+            return Object.values(issueMins).map(({ level, msg, mins }) => {
+                const sorted = [...mins].sort((a, b) => a - b);
+                const ranges = [];
+                sorted.forEach(m => {
+                    const last = ranges[ranges.length - 1];
+                    if (last && last[1] === m) last[1] = m + 30;
+                    else ranges.push([m, m + 30]);
+                });
+                const when = ranges.map(([s, e]) => `${minutesToTime(s)}–${minutesToTime(e)}`).join('、');
+                return { level, msg: `${when} ${msg}` };
+            }).sort((a, b) => ISSUE_RANK[a.level] - ISSUE_RANK[b.level]);
+        }
+
+        // ---------- 合併連續時段 ----------
+        function buildBlocks() {
+            const groups = {};
+            globalRows.forEach(r => {
+                const key = [r.date, r.courtId, r.courtName, r.user, r.userId, r.note, r.kind].join('|');
+                (groups[key] = groups[key] || []).push(r);
+            });
+            globalBlocks = [];
+            Object.values(groups).forEach(rows => {
+                rows.sort((a, b) => a.start - b.start);
+                const open = [];
+                rows.forEach(r => {
+                    // 同一人同時段可能有 2 筆（佔兩個半場），各自接成一條
+                    const b = open.find(x => x.end === r.start && !x._taken);
+                    if (b) {
+                        b._taken = true;
+                        b.end = r.end; b.endTime = r.endTime; b.rows.push(r);
+                    } else {
+                        open.push({ ...r, uid: 'b' + globalBlocks.length + '_' + open.length, rows: [r] });
+                    }
+                    open.forEach(x => x._taken = false);
+                });
+                open.forEach(b => {
+                    const merged = {};
+                    b.rows.forEach(r => Object.entries(r.issueMins).forEach(([k, v]) => {
+                        merged[k] = merged[k] || { level: v.level, msg: v.msg, mins: new Set() };
+                        v.mins.forEach(m => merged[k].mins.add(m));
+                    }));
+                    b.issues = issuesFromMins(merged);
+                    b.phone = [...new Set(b.rows.map(r => r.phone).filter(Boolean))].join('、');
+                    b.payment = [...new Set(b.rows.map(r => r.payment).filter(Boolean))].join('、');
+                    b.method = [...new Set(b.rows.map(r => r.method).filter(Boolean))].join('、');
+                    delete b._taken;
+                    globalBlocks.push(b);
+                });
+            });
+        }
+
+        // ---------- 日期選單 ----------
+        function buildDateList() {
+            const keys = new Set(globalRows.map(r => r.date));
+            const today = new Date();
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                keys.add(dateKey(d));
             }
+            globalDates = [...keys].sort();
+
+            const todayKey = dateKey(today);
+            const dataKeys = [...new Set(globalRows.map(r => r.date))].sort();
+            if (dataKeys.includes(todayKey)) globalSelectedDate = todayKey;
+            else globalSelectedDate = dataKeys.find(k => k >= todayKey) || dataKeys[0] || todayKey;
         }
 
         function renderControls() {
             const select = document.getElementById('date-select');
-            select.innerHTML = '';
-            
-            // 收集所有資料中的日期 (為了預覽 8/6 範例，會把資料中出現的日期也塞入選單)
-            const dataDates = [...new Set(globalRecords.map(r => r.date))];
-            let allOptions = [...new Set([...globalDates.map(d => d.dateStr), ...dataDates])].sort();
-            
-            // 預設切換到有資料的日期以供展示
-            if (globalRecords.length > 0) {
-                globalSelectedDate = globalRecords[0].date;
-            }
-
-            allOptions.forEach(dateStr => {
-                const option = document.createElement('option');
-                option.value = dateStr;
-                option.textContent = dateStr;
-                if (dateStr === globalSelectedDate) {
-                    option.selected = true;
-                }
-                select.appendChild(option);
-            });
+            select.innerHTML = globalDates.map(k =>
+                `<option value="${k}" ${k === globalSelectedDate ? 'selected' : ''}>${dateLabel(k)}</option>`
+            ).join('');
         }
 
-        // 核心渲染：使用絕對定位徹底解決交錯重疊問題
-        function renderGrid() {
-            const container = document.getElementById('grid-container');
-            const currentDayRecords = globalRecords.filter(r => r.date === globalSelectedDate);
-            const recordsMap = {};
-            COURTS.forEach(c => recordsMap[c.id] = {});
-            
-            // --- 智慧軌道分配 (Track Allocation) ---
-            // 處理重疊交錯的預約，將其分到不同「軌道」並排顯示
-            COURTS.forEach(court => {
-                const courtRecords = currentDayRecords.filter(r => r.courtId === court.id);
-                // 依據開始時間排序，若相同則較長時段的優先
-                courtRecords.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime) || (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)) - (timeToMinutes(a.endTime) - timeToMinutes(a.startTime)));
-                
-                let currentGroup = [];
-                let groupMaxEnd = 0;
-                let tracks = [];
-                
-                const processGroup = () => {
-                    if (currentGroup.length === 0) return;
-                    const groupTotalTracks = tracks.length;
-                    currentGroup.forEach(r => r.totalTracks = groupTotalTracks);
-                    currentGroup = [];
-                    tracks = [];
-                    groupMaxEnd = 0;
-                };
-                
-                courtRecords.forEach(r => {
-                    const startMins = timeToMinutes(r.startTime);
-                    const endMins = timeToMinutes(r.endTime);
-                    
-                    // 若新預約時間完全在目前重疊群組之後，則結算上一組，開啟新群組
-                    if (currentGroup.length > 0 && startMins >= groupMaxEnd) {
-                        processGroup();
-                    }
-                    
-                    currentGroup.push(r);
-                    groupMaxEnd = Math.max(groupMaxEnd, endMins);
-                    
-                    // 尋找空軌道，沒有的話就開新軌道
-                    let trackIdx = tracks.findIndex(endTime => endTime <= startMins);
-                    if (trackIdx === -1) {
-                        trackIdx = tracks.length;
-                        tracks.push(endMins);
-                    } else {
-                        tracks[trackIdx] = endMins; // 更新軌道結束時間
-                    }
-                    r.track = trackIdx;
+        function shiftDay(delta) {
+            const idx = globalDates.indexOf(globalSelectedDate);
+            const next = globalDates[idx + delta];
+            if (next) { globalSelectedDate = next; renderControls(); renderAll(); }
+        }
+
+        // ---------- 最優先通知：匹克球 → 擋網球中央球場 ----------
+        // 匹克球（中央球場）與網球中央球場是兩個產品，名額不會互扣。
+        // 匹克球有人買，就要到 Trainge 用「發送 → 贈送」把「網球中央球場」同時段擋掉，備註寫「匹克球擋場」
+        // （Hank 2026-12-03 定案，不用休假時段：休假不會出現在 CSV）。
+        // 擋好的那筆會出現在下一次匯出的 CSV，這裡就自動算已處理，所有同事看到的都一樣。
+        function pickleballTasks() {
+            const todayKey = dateKey(new Date());
+            const isPbProduct = r => r.courtName.includes('匹克球');
+            const isTennisCentral = r => r.courtId === 'central' && !isPbProduct(r);
+            const byDate = {};
+            globalRows.filter(r => isPbProduct(r) && r.date >= todayKey).forEach(r => {
+                for (let m = r.start; m < r.end; m += 30) {
+                    const day = byDate[r.date] = byDate[r.date] || {};
+                    (day[m] = day[m] || { pb: new Set() }).pb.add(r.user);
+                }
+            });
+            const tasks = [];
+            Object.keys(byDate).sort().forEach(d => {
+                const slots = byDate[d];
+                // 每個時段的狀態：need = 還沒擋、covered = 網球中央已被內部（匹克球活動）佔住、clash = 網球中央已被別人約走
+                Object.keys(slots).forEach(m => {
+                    m = +m;
+                    const tennis = globalRows.filter(r => r.date === d && isTennisCentral(r) && r.start <= m && r.end > m);
+                    // 用「發送→贈送」擋掉的網球中央（備註含擋場／保留），或內部匹克球活動，都算已處理
+                    slots[m].status = !tennis.length ? 'need' : tennis.every(r => r.audience === 'pickleball' || r.kind === 'block') ? 'covered' : 'clash';
+                    slots[m].tennis = new Set(tennis.map(r => r.user));
                 });
-                processGroup(); // 結算最後一組
-                
-                // 放回依時間查找的 Map 中
-                courtRecords.forEach(r => {
-                    if (!recordsMap[court.id][r.startTime]) recordsMap[court.id][r.startTime] = [];
-                    recordsMap[court.id][r.startTime].push(r);
+                const mins = Object.keys(slots).map(Number).sort((a, b) => a - b);
+                let cur = null;
+                mins.forEach(m => {
+                    const st = slots[m].status;
+                    if (cur && cur.end === m && cur.status === st) {
+                        cur.end = m + 30; slots[m].pb.forEach(u => cur.users.add(u)); slots[m].tennis.forEach(u => cur.tennis.add(u));
+                    } else {
+                        cur = { date: d, start: m, end: m + 30, status: st, users: new Set(slots[m].pb), tennis: new Set(slots[m].tennis) };
+                        tasks.push(cur);
+                    }
                 });
             });
-            // ------------------------------------
+            tasks.forEach(t => t.id = `${t.date}|${minutesToTime(t.start)}-${minutesToTime(t.end)}`);
+            return tasks.filter(t => t.status !== 'covered');
+        }
+
+        function renderPriority() {
+            const el = document.getElementById('priority-container');
+            if (!globalRows.length) { el.innerHTML = ''; return; }
+            const tasks = pickleballTasks();
+            const clash = tasks.filter(t => t.status === 'clash');
+            const todo = tasks.filter(t => t.status === 'need');
+
+            if (!tasks.length) {
+                el.innerHTML = `<div class="bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-500 shadow-sm">
+                    <i class="fas fa-check-circle text-emerald-500"></i> 匹克球：今天以後的匹克球時段，網球中央球場都已擋好。</div>`;
+                return;
+            }
+            const short = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}/${x.getDate()}（${WEEKDAYS[x.getDay()]}）`; };
+            const line = t => `
+                <li class="flex items-center gap-3 py-1">
+                    ${t.status === 'need'
+                        ? '<span class="shrink-0 text-[11px] font-bold bg-orange-500 text-white px-2 py-0.5 rounded">待擋</span>'
+                        : '<span class="shrink-0 text-[11px] font-bold bg-red-600 text-white px-2 py-0.5 rounded">已撞場</span>'}
+                    <button class="pb-goto text-left hover:underline" data-date="${t.date}">
+                        <span class="font-bold">${short(t.date)} ${minutesToTime(t.start)}–${minutesToTime(t.end)}</span>
+                        <span class="text-gray-600">匹克球：${escapeHtml([...t.users].join('、'))}</span>
+                        ${t.status === 'clash' ? `<span class="text-red-700">｜網球中央已被 ${escapeHtml([...t.tennis].join('、'))} 約走，請聯絡其中一方改時段</span>` : ''}
+                    </button>
+                </li>`;
+
+            el.innerHTML = `
+                <div class="rounded-xl shadow-sm border-2 border-orange-400 bg-orange-50 p-4">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+                        <p class="font-bold text-base text-orange-700">
+                            <i class="fas fa-bell"></i>
+                            最優先：匹克球已售出，請到 Trainge 把「網球中央球場」同時段擋掉（待擋 ${todo.length} 段${clash.length ? `、已撞場 ${clash.length} 段` : ''}）
+                        </p>
+                        <span class="text-xs text-gray-500">兩個產品名額不互扣，沒擋就會被重複預約。只列今天以後的時段。</span>
+                    </div>
+                    <div class="text-xs text-gray-600 mb-1">
+                        擋法：Trainge「網球中央球場」→ 發送 → 形式「贈送」、對象「0937583271 - Hank」、負責人寫自己、選同時段，<b>備註寫「匹克球擋場」</b>。擋好後重新匯出 CSV 上傳，這段就會自動消失。
+                    </div>
+                    <ul class="text-sm divide-y divide-orange-200/60">${clash.map(line).join('')}${todo.map(line).join('')}</ul>
+                </div>`;
+        }
+
+        // ---------- 當日摘要 ----------
+        function renderSummary() {
+            const el = document.getElementById('summary-container');
+            const dayRows = globalRows.filter(r => r.date === globalSelectedDate);
+            if (!globalRows.length) { el.innerHTML = ''; return; }
+
+            const conflicts = [], mismatches = [], merges = [];
+            globalBlocks.filter(b => b.date === globalSelectedDate).forEach(b => {
+                b.issues.forEach(i => {
+                    const item = { court: COURTS.find(c => c.id === b.courtId).name, user: b.user, time: `${b.startTime}–${b.endTime}`, msg: i.msg, uid: b.uid };
+                    ({ conflict: conflicts, mismatch: mismatches, merge: merges })[i.level].push(item);
+                });
+            });
+
+            // 彈性場民眾時段使用狀況（以 30 分鐘為單位）
+            const flexStats = COURTS.filter(c => c.type === 'flex').map(c => {
+                let pubSlots = 0, pubUsed = 0, coachSlots = 0, coachUsed = 0;
+                HALF_HOURS.forEach(t => {
+                    const m = timeToMinutes(t);
+                    const mode = flexModeAt(c.id, globalSelectedDate, m);
+                    const used = dayRows.some(r => r.courtId === c.id && r.start <= m && r.end > m);
+                    if (mode === 'public') { pubSlots++; if (used) pubUsed++; }
+                    else if (mode === 'coach') { coachSlots++; if (used) coachUsed++; }
+                });
+                return { c, pubSlots, pubUsed, coachSlots, coachUsed };
+            });
+
+            const listHtml = (items, color) => items.map(i =>
+                `<li><button data-uid="${i.uid}" class="booking-card text-left hover:underline"><span class="font-bold">${escapeHtml(i.court)}</span> ${escapeHtml(i.time)} ${escapeHtml(i.user)}：<span class="text-${color}-700">${escapeHtml(i.msg)}</span></button></li>`
+            ).join('');
+
+            el.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 gap-3 text-sm">
+                    <div class="bg-white rounded-xl border ${conflicts.length ? 'border-red-300' : 'border-gray-200'} p-3 shadow-sm">
+                        <p class="font-bold mb-1 ${conflicts.length ? 'text-red-600' : 'text-gray-700'}"><i class="fas fa-exclamation-triangle"></i> 衝突 ${conflicts.length} 筆</p>
+                        ${conflicts.length ? `<ul class="space-y-0.5 text-xs max-h-28 overflow-auto custom-scrollbar">${listHtml(conflicts, 'red')}</ul>` : '<p class="text-xs text-gray-500">沒有重複預約。</p>'}
+                    </div>
+                    <div class="bg-white rounded-xl border ${merges.length ? 'border-indigo-300' : 'border-gray-200'} p-3 shadow-sm">
+                        <p class="font-bold mb-1 ${merges.length ? 'text-indigo-600' : 'text-gray-700'}"><i class="fas fa-compress-alt"></i> 可合併半場 ${merges.length} 筆</p>
+                        ${merges.length ? `<ul class="space-y-0.5 text-xs max-h-28 overflow-auto custom-scrollbar">${listHtml(merges, 'indigo')}</ul><p class="text-[11px] text-gray-400 mt-1">另一面還有半場可用，請教練改到建議的球場，空出一整面。</p>` : '<p class="text-xs text-gray-500">教練場沒有兩面各只用半場的時段。</p>'}
+                    </div>
+                    <div class="bg-white rounded-xl border ${mismatches.length ? 'border-amber-300' : 'border-gray-200'} p-3 shadow-sm">
+                        <p class="font-bold mb-1 ${mismatches.length ? 'text-amber-600' : 'text-gray-700'}"><i class="fas fa-random"></i> 彈性場時段不符 ${mismatches.length} 筆</p>
+                        ${mismatches.length ? `<ul class="space-y-0.5 text-xs max-h-28 overflow-auto custom-scrollbar">${listHtml(mismatches, 'amber')}</ul><p class="text-[11px] text-gray-400 mt-1">民眾產品上架後，這些時段要在民眾產品擋掉，避免重複預約。</p>` : '<p class="text-xs text-gray-500">3、10 號的預約都落在對應的時段。</p>'}
+                    </div>
+                    <div class="bg-white rounded-xl border border-gray-200 p-3 shadow-sm">
+                        <p class="font-bold mb-1 text-gray-700"><i class="fas fa-exchange-alt"></i> 彈性場使用（06–22，以小時計）</p>
+                        <table class="text-xs w-full">
+                            <tr class="text-gray-400"><td></td><td>民眾時段 已約／開放</td><td>教練時段 已約／開放</td></tr>
+                            ${flexStats.map(s => `<tr><td class="font-bold pr-2">${s.c.name}</td>
+                                <td class="text-emerald-700">${s.pubUsed / 2}／${s.pubSlots / 2}</td>
+                                <td class="text-blue-700">${s.coachUsed / 2}／${s.coachSlots / 2}</td></tr>`).join('')}
+                        </table>
+                    </div>
+                </div>`;
+        }
+
+        // ---------- 網格 ----------
+        // 使用絕對定位排卡片，重疊的預約分軌道並排
+        function renderGrid() {
+            const container = document.getElementById('grid-container');
+            const dayBlocks = globalBlocks.filter(b => b.date === globalSelectedDate);
+            const blocksMap = {};
+            COURTS.forEach(c => blocksMap[c.id] = {});
+
+            COURTS.forEach(court => {
+                const list = dayBlocks.filter(b => b.courtId === court.id);
+                list.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+
+                let group = [], groupEnd = 0, tracks = [];
+                const closeGroup = () => {
+                    group.forEach(b => b.totalTracks = tracks.length);
+                    group = []; tracks = []; groupEnd = 0;
+                };
+                list.forEach(b => {
+                    if (group.length && b.start >= groupEnd) closeGroup();
+                    group.push(b);
+                    groupEnd = Math.max(groupEnd, b.end);
+                    let idx = tracks.findIndex(end => end <= b.start);
+                    if (idx === -1) { idx = tracks.length; tracks.push(b.end); }
+                    else tracks[idx] = b.end;
+                    b.track = idx;
+                });
+                closeGroup();
+
+                list.forEach(b => {
+                    // 6:00 以前開始的預約，從第一格開始顯示
+                    const slot = minutesToTime(Math.max(b.start - (b.start % 30), 360));
+                    (blocksMap[court.id][slot] = blocksMap[court.id][slot] || []).push(b);
+                });
+            });
 
             let html = `
                 <div class="overflow-auto max-h-[75vh] relative custom-scrollbar">
@@ -302,162 +679,220 @@
                                 <th class="sticky top-0 left-0 z-30 bg-gray-100 p-2 w-20 text-center font-bold text-gray-700 shadow-[1px_1px_0_0_#e2e8f0]">
                                     <i class="far fa-clock"></i> 時間
                                 </th>`;
-            
+
             COURTS.forEach(court => {
-                html += `<th class="sticky top-0 z-20 p-2 min-w-[160px] max-w-[160px] w-[160px] text-center font-semibold text-sm ${getCourtStyles(court.type, true)} border-b border-r border-gray-200/20">${court.name}</th>`;
+                html += `<th class="sticky top-0 z-20 p-1.5 min-w-[160px] max-w-[160px] w-[160px] text-center font-semibold text-sm ${getCourtHeaderStyle(court.type)} border-b border-r border-gray-200/20">
+                    <div>${court.name}</div><div class="text-[10px] font-normal opacity-80">${court.sub}</div></th>`;
             });
             html += `</tr></thead><tbody>`;
 
-            HALF_HOURS.forEach((slot, rowIndex) => {
+            HALF_HOURS.forEach(slot => {
                 const isHourStart = slot.endsWith(':00');
-                html += `<tr class="hover:bg-gray-50/50">`;
-                
-                // 時間欄位
-                html += `<td class="sticky left-0 z-20 bg-white p-2 text-center text-xs font-bold text-gray-600 shadow-[1px_0_0_0_#e2e8f0] w-20 border-r border-gray-200 ${isHourStart ? 'border-t border-t-gray-300 bg-gray-50' : 'border-t border-t-gray-100'}">${slot}</td>`;
+                const m = timeToMinutes(slot);
+                const borderTop = isHourStart ? 'border-t border-t-gray-300' : 'border-t border-t-gray-100';
+                html += `<tr>`;
+                html += `<td class="sticky left-0 z-20 bg-white p-2 text-center text-xs font-bold text-gray-600 shadow-[1px_0_0_0_#e2e8f0] w-20 border-r border-gray-200 ${isHourStart ? 'bg-gray-50' : ''} ${borderTop}">${slot}</td>`;
 
                 COURTS.forEach(court => {
-                    // 使用絕對定位取代 rowspan。格子預設高度 48px。
-                    html += `<td class="relative p-0 min-w-[160px] max-w-[160px] w-[160px] border-r border-gray-200 ${getCourtStyles(court.type, false)} ${isHourStart ? 'border-t border-t-gray-300' : 'border-t border-t-gray-100'}">`;
-                    html += `<div class="h-[48px] w-full pointer-events-none"></div>`; // 撐開固定高度
+                    let cellClass = getCourtCellStyle(court.type) + ' transition';
+                    let modeTag = '';
+                    const mode = flexModeAt(court.id, globalSelectedDate, m);
+                    if (mode) {
+                        cellClass = { public: 'flex-public flex-public-edge', coach: 'flex-coach flex-coach-edge', closed: 'flex-closed flex-closed-edge' }[mode];
+                        const prevMode = m > 360 ? flexModeAt(court.id, globalSelectedDate, m - 30) : null;
+                        if (prevMode !== mode && mode !== 'coach') {
+                            const label = { public: '民眾時段', coach: '教練時段', closed: `民眾休：${flexClosedLabel(court.id, globalSelectedDate, m)}` }[mode];
+                            const color = { public: 'text-emerald-600', coach: 'text-blue-600', closed: 'text-gray-500' }[mode];
+                            modeTag = `<span class="absolute right-1 bottom-0.5 text-[10px] font-bold ${color} pointer-events-none">${label}</span>`;
+                        }
+                    }
 
-                    const records = recordsMap[court.id][slot] || [];
-                    
-                    records.forEach(r => {
-                        const startMins = timeToMinutes(r.startTime);
-                        const endMins = timeToMinutes(r.endTime);
-                        const span = Math.max(1, Math.ceil((endMins - startMins) / 30));
-                        
-                        const leftPercent = (r.track / r.totalTracks) * 100;
-                        const widthPercent = (100 / r.totalTracks);
-                        
-                        // 計算動態高度：跨距格數 * 100% + 邊界誤差補償(span - 1 px) 確保卡片完美覆蓋網格線
+                    html += `<td class="relative p-0 min-w-[160px] max-w-[160px] w-[160px] border-r border-gray-200 ${cellClass} ${borderTop}">`;
+                    html += `<div class="h-[48px] w-full pointer-events-none"></div>`;
+                    html += modeTag;
+
+                    (blocksMap[court.id][slot] || []).forEach(b => {
+                        const visibleStart = Math.max(b.start, 360);
+                        const span = Math.max(1, Math.ceil((Math.min(b.end, 22 * 60) - visibleStart) / 30));
+                        const leftPercent = (b.track / b.totalTracks) * 100;
+                        const widthPercent = 100 / b.totalTracks;
+                        const hasConflict = b.issues.some(i => i.level === 'conflict');
+                        const hasMismatch = b.issues.some(i => i.level === 'mismatch');
+                        const hasMerge = b.issues.some(i => i.level === 'merge');
+                        const ring = hasConflict ? 'ring-2 ring-red-500' : hasMismatch ? 'ring-2 ring-amber-400' : hasMerge ? 'outline-dashed outline-2 outline-indigo-500 -outline-offset-2' : '';
+                        const isBlock = b.kind === 'block';
+
+                        // 彈性場上顯示這筆是用哪個產品約的
+                        const productTag = court.type === 'flex' && b.audience !== 'pickleball'
+                            ? `<span class="text-[9px] px-1 rounded-sm font-bold ${b.audience === 'public' ? 'bg-emerald-500 text-white' : 'bg-[#002050] text-white'}">${b.audience === 'public' ? '民眾' : '教練'}</span>` : '';
+                        const issueIcon = hasConflict ? '<i class="fas fa-exclamation-triangle text-red-600 text-[10px]"></i>'
+                            : hasMismatch ? '<i class="fas fa-random text-amber-500 text-[10px]"></i>'
+                            : hasMerge ? '<i class="fas fa-compress-alt text-indigo-500 text-[10px]"></i>' : '';
+
                         html += `
-                            <div style="position: absolute; top: 0; left: ${leftPercent}%; width: ${widthPercent}%; height: calc(${span * 100}% + ${span - 1}px); z-index: 10;" class="p-0.5">
-                                <div data-uid="${r.uid}" class="booking-card h-full w-full rounded-md p-1.5 flex flex-col justify-start items-center text-center overflow-hidden cursor-pointer shadow-sm transition-all ${getReservationStyle(r)}" title="點擊查看詳細資訊">
-                                    ${r.isPickleball ? '<div class="bg-orange-500 text-white text-[9px] px-1.5 py-0.5 rounded-sm mb-1 font-bold shrink-0 shadow-sm w-full truncate">匹克球</div>' : ''}
-                                    <div class="font-bold text-[13px] truncate w-full pointer-events-none leading-tight">${r.user}</div>
-                                    ${r.note && r.note !== 'BLOCKOUT' ? `<div class="text-[10px] text-gray-500 truncate mt-1 bg-white/60 px-1 rounded pointer-events-none w-full">${r.note}</div>` : ''}
-                                    ${r.note === 'BLOCKOUT' ? '<div class="text-[10px] font-bold tracking-widest text-center opacity-70 mt-1 pointer-events-none">內部保留</div>' : ''}
+                            <div style="position:absolute; top:0; left:${leftPercent}%; width:${widthPercent}%; height:calc(${span * 100}% + ${span - 1}px); z-index:10;" class="p-0.5">
+                                <div data-uid="${b.uid}" class="booking-card h-full w-full rounded-md p-1.5 flex flex-col justify-start items-center text-center overflow-hidden cursor-pointer shadow-sm transition-all hover:brightness-95 ${getReservationStyle(b.kind)} ${ring}" title="${escapeHtml(b.issues.map(i => i.msg).join('\n') || '點擊查看詳細資訊')}">
+                                    ${b.kind === 'pickleball' ? '<div class="bg-orange-500 text-white text-[9px] px-1.5 py-0.5 rounded-sm mb-1 font-bold shrink-0 shadow-sm w-full truncate">匹克球</div>' : ''}
+                                    ${productTag || issueIcon ? `<div class="flex items-center gap-1 mb-0.5 pointer-events-none">${productTag}${issueIcon}</div>` : ''}
+                                    <div class="font-bold text-[13px] truncate w-full pointer-events-none leading-tight">${escapeHtml(b.user)}</div>
+                                    ${span > 1 ? `<div class="text-[10px] opacity-70 pointer-events-none">${b.startTime}–${b.endTime}</div>` : ''}
+                                    ${b.note && !/^BLOCKOUT$/i.test(b.note) ? `<div class="text-[10px] text-gray-500 truncate mt-0.5 bg-white/60 px-1 rounded pointer-events-none w-full">${escapeHtml(b.note)}</div>` : ''}
+                                    ${isBlock ? '<div class="text-[10px] font-bold tracking-widest text-center opacity-70 mt-0.5 pointer-events-none">內部保留</div>' : ''}
                                 </div>
                             </div>`;
                     });
-                    
+
                     html += `</td>`;
                 });
                 html += `</tr>`;
             });
 
             html += `</tbody></table></div>`;
+
+            if (!globalRows.length) {
+                html = `<div class="p-10 text-center text-gray-400"><i class="fas fa-file-csv text-4xl mb-3"></i><p class="font-bold">請上傳 Trainge 匯出的「西北場租檢視_LIST」CSV</p><p class="text-xs mt-1">也可以直接把檔案拖進這個畫面</p></div>` + html;
+            }
             container.innerHTML = html;
         }
 
-        function openModal(uid) {
-            const record = globalRecords.find(r => r.uid === uid);
-            if (!record) return;
+        function renderAll() {
+            renderPriority();
+            renderSummary();
+            renderGrid();
+        }
 
-            const modalStyle = getReservationStyle(record).replace(/border|hover:\w+-\d+|hover:\w+-\w+/g, '');
-            const hasPhone = record.phone && record.phone.trim() !== '';
-            const hasNote = record.note && record.note !== 'BLOCKOUT';
+        // ---------- 詳細資訊視窗 ----------
+        function openModal(uid) {
+            const b = globalBlocks.find(x => x.uid === uid);
+            if (!b) return;
+
+            const headerStyle = getReservationStyle(b.kind).replace(/border[\w-]*/g, '');
+            const hasNote = b.note && !/^BLOCKOUT$/i.test(b.note);
+            const flexInfo = COURTS.find(c => c.id === b.courtId).type === 'flex';
 
             const modalHtml = `
                 <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" id="modal-overlay">
-                    <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all scale-100" id="modal-content">
-                        <div class="p-4 border-b flex justify-between items-center ${modalStyle}">
+                    <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden" id="modal-content">
+                        <div class="p-4 border-b flex justify-between items-center ${headerStyle}">
                             <h3 class="font-bold text-lg text-gray-900 flex items-center gap-2">
                                 <i class="fas fa-info-circle opacity-70"></i> 預約詳細資訊
-                                ${record.isPickleball ? '<span class="bg-orange-500 text-white text-[10px] px-2 py-0.5 rounded-sm shadow-sm ml-2">匹克球</span>' : ''}
+                                ${b.kind === 'pickleball' ? '<span class="bg-orange-500 text-white text-[10px] px-2 py-0.5 rounded-sm shadow-sm ml-2">匹克球</span>' : ''}
                             </h3>
                             <button id="close-modal-icon" class="text-gray-500 hover:text-gray-800 p-1 transition-colors">
                                 <i class="fas fa-times text-lg pointer-events-none"></i>
                             </button>
                         </div>
-                        
-                        <div class="p-6 space-y-5">
+
+                        <div class="p-6 space-y-5 max-h-[75vh] overflow-auto">
+                            ${b.issues.length ? `
+                                <div class="space-y-1">
+                                    ${b.issues.map(i => `<p class="text-xs font-bold px-3 py-2 rounded-lg ${ISSUE_STYLE[i.level].box}">
+                                        <i class="fas ${ISSUE_STYLE[i.level].icon}"></i> ${escapeHtml(i.msg)}</p>`).join('')}
+                                </div>` : ''}
+
                             <div>
-                                <p class="text-xs text-gray-500 font-bold mb-1 uppercase tracking-wider">預約人</p>
-                                <p class="text-2xl font-bold text-gray-900 break-words">${record.user}</p>
+                                <p class="text-xs text-gray-500 font-bold mb-1 tracking-wider">預約人</p>
+                                <p class="text-2xl font-bold text-gray-900 break-words">${escapeHtml(b.user)}</p>
                             </div>
-                            
+
                             <div class="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200 shadow-inner">
                                 <div>
                                     <p class="text-xs text-gray-500 mb-1 flex items-center gap-1.5"><i class="far fa-calendar-alt text-indigo-500"></i> 日期</p>
-                                    <p class="text-sm font-bold text-gray-800">${record.date}</p>
+                                    <p class="text-sm font-bold text-gray-800">${dateLabel(b.date)}</p>
                                 </div>
                                 <div>
                                     <p class="text-xs text-gray-500 mb-1 flex items-center gap-1.5"><i class="far fa-clock text-indigo-500"></i> 時間</p>
-                                    <p class="text-sm font-bold text-gray-800">${record.startTime} - ${record.endTime}</p>
+                                    <p class="text-sm font-bold text-gray-800">${b.startTime} - ${b.endTime}</p>
                                 </div>
                             </div>
 
                             <div>
-                                <p class="text-xs text-gray-500 font-bold mb-1 uppercase tracking-wider flex items-center gap-1.5"><i class="fas fa-map-marker-alt text-gray-400"></i> 場地安排</p>
-                                <p class="text-base text-gray-800 font-bold bg-gray-100 inline-block px-3 py-1 rounded-lg border border-gray-200">${record.originalCourtName}</p>
+                                <p class="text-xs text-gray-500 font-bold mb-1 tracking-wider flex items-center gap-1.5"><i class="fas fa-map-marker-alt text-gray-400"></i> 預約產品</p>
+                                <p class="text-base text-gray-800 font-bold bg-gray-100 inline-block px-3 py-1 rounded-lg border border-gray-200">${escapeHtml(b.courtName)}</p>
+                                ${flexInfo ? `<p class="text-[11px] text-gray-400 mt-1">彈性場：民眾時段用「一般民眾・彈性」產品，其餘時段用「教練」產品。</p>` : ''}
                             </div>
 
-                            ${hasPhone ? `
-                                <div class="p-4 bg-blue-50/80 rounded-xl border border-blue-200 relative overflow-hidden">
-                                    <div class="absolute right-0 top-0 w-16 h-16 bg-blue-500 opacity-5 rounded-bl-full pointer-events-none"></div>
-                                    <p class="text-xs text-blue-600 font-bold mb-1.5 flex items-center gap-1.5 uppercase tracking-wider">
-                                        <i class="fas fa-phone-alt"></i> 聯絡電話
-                                    </p>
-                                    <p class="text-lg font-extrabold text-blue-900 break-words">${record.phone}</p>
-                                </div>
-                            ` : ''}
+                            ${b.phone ? `
+                                <div class="p-4 bg-blue-50/80 rounded-xl border border-blue-200">
+                                    <p class="text-xs text-blue-600 font-bold mb-1.5 flex items-center gap-1.5 tracking-wider"><i class="fas fa-phone-alt"></i> 聯絡電話</p>
+                                    <p class="text-lg font-extrabold text-blue-900 break-words">${escapeHtml(b.phone)}</p>
+                                </div>` : ''}
+
+                            <div class="grid grid-cols-2 gap-4 text-sm">
+                                <div><p class="text-xs text-gray-500 mb-0.5">付款方式</p><p class="font-bold text-gray-800">${escapeHtml(b.payment) || '—'}</p></div>
+                                <div><p class="text-xs text-gray-500 mb-0.5">預約方式</p><p class="font-bold text-gray-800">${escapeHtml(b.method) || '—'}</p></div>
+                            </div>
 
                             ${hasNote ? `
                                 <div>
-                                    <p class="text-xs text-gray-500 font-bold mb-1 uppercase tracking-wider flex items-center gap-1.5"><i class="fas fa-align-left text-gray-400"></i> 備註事項</p>
-                                    <p class="text-sm text-gray-700 bg-gray-50 border border-gray-200 p-3 rounded-lg break-words leading-relaxed">${record.note}</p>
-                                </div>
-                            ` : ''}
+                                    <p class="text-xs text-gray-500 font-bold mb-1 tracking-wider flex items-center gap-1.5"><i class="fas fa-align-left text-gray-400"></i> 備註事項</p>
+                                    <p class="text-sm text-gray-700 bg-gray-50 border border-gray-200 p-3 rounded-lg break-words leading-relaxed">${escapeHtml(b.note)}</p>
+                                </div>` : ''}
                         </div>
                         <div class="p-4 border-t bg-gray-50 flex justify-end">
                             <button id="close-modal-btn" class="w-full py-2.5 bg-gray-800 text-white rounded-lg font-bold hover:bg-gray-700 transition shadow-md">關閉</button>
                         </div>
                     </div>
-                </div>
-            `;
+                </div>`;
             document.getElementById('modal-container').innerHTML = modalHtml;
         }
+
+        const ISSUE_STYLE = {
+            conflict: { box: 'bg-red-50 text-red-700 border border-red-200', icon: 'fa-exclamation-triangle' },
+            mismatch: { box: 'bg-amber-50 text-amber-700 border border-amber-200', icon: 'fa-random' },
+            merge:    { box: 'bg-indigo-50 text-indigo-700 border border-indigo-200', icon: 'fa-compress-alt' }
+        };
 
         function closeModal() {
             document.getElementById('modal-container').innerHTML = '';
         }
 
-        document.getElementById('csv-upload').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = function(evt) {
-                    parseCSVData(evt.target.result);
-                    renderControls();
-                    renderGrid();
-                };
-                reader.readAsText(file);
-            }
+        // ---------- 事件 ----------
+        function handleFile(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = evt => {
+                loadCSVText(evt.target.result);
+                document.getElementById('file-name').textContent = file.name;
+                renderControls();
+                renderAll();
+            };
+            reader.readAsText(file);
+        }
+
+        document.getElementById('csv-upload').addEventListener('change', e => {
+            handleFile(e.target.files[0]);
+            e.target.value = ''; // 同一個檔案再選一次也會重新讀
         });
 
-        document.getElementById('date-select').addEventListener('change', (e) => {
+        // 拖曳上傳
+        ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add('drop-active'); }));
+        ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); document.body.classList.remove('drop-active'); }));
+        document.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+        document.getElementById('date-select').addEventListener('change', e => {
             globalSelectedDate = e.target.value;
-            renderGrid();
+            renderAll();
         });
+        document.getElementById('prev-day').addEventListener('click', () => shiftDay(-1));
+        document.getElementById('next-day').addEventListener('click', () => shiftDay(1));
 
-        document.addEventListener('click', (e) => {
+        document.addEventListener('click', e => {
             const card = e.target.closest('.booking-card');
-            if (card) {
-                openModal(card.getAttribute('data-uid'));
-            }
-            if (e.target.closest('#close-modal-icon') || e.target.closest('#close-modal-btn') || e.target.id === 'modal-overlay') {
-                closeModal();
-            }
+            if (card) openModal(card.getAttribute('data-uid'));
+            if (e.target.closest('#close-modal-icon') || e.target.closest('#close-modal-btn') || e.target.id === 'modal-overlay') closeModal();
         });
+        document.addEventListener('click', e => {
+            const go = e.target.closest('.pb-goto');
+            if (go) { globalSelectedDate = go.dataset.date; renderControls(); renderAll(); }
+        });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
         window.onload = () => {
-            generateDates();
+            buildDateList();
             renderControls();
-            renderGrid();
+            renderAll();
         };
-
     </script>
 </body>
 </html>
